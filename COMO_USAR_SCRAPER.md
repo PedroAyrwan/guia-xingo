@@ -123,12 +123,6 @@ Isso criptografa `site/data.json` e as imagens (AES-256-GCM) em `dist/` e envia 
 Cada aparelho digita a senha 1 vez; depois o navegador lembra. Trocar a senha = publicar de novo com outra.
 
 ### Chat com IA (aba "Pergunte")
-Precisa de uma chave do OpenRouter (`sk-or-...`). Crie em https://openrouter.ai/keys com **limite de gasto**
-(ex.: US$ 2). Salve uma vez no PowerShell (feche e abra o terminal depois):
-
-```
-setx CHAT_IA_CHAVE "sk-or-v1-..."
-```
-
-O `publicar.py` coloca a chave dentro dos dados criptografados: só quem sabe a senha do site usa o chat.
-Modelo padrão `anthropic/claude-haiku-5.5` (troque com `CHAT_IA_MODELO`).
+Roda pelo backend `servidor-chat/` no Coolify (a chave do OmniRoute fica só no servidor).
+Passo a passo em `servidor-chat/README.md`. Para publicar o site com o chat ligado, o PC precisa de
+`CHAT_API_URL` (endereço do backend) e `CHAT_ACESSO` (token) — o `publicar.py` lê os dois.

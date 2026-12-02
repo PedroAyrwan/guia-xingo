@@ -305,7 +305,8 @@ $("#busca").addEventListener("input", renderLugares);
 
 /* ---------------- chat com IA ---------------- */
 // A IA recebe um resumo dos dados do guia (lugares, notas, preços, eventos, posts recentes)
-// e responde só com base nisso. Config (url/modelo/chave) vem dentro dos dados criptografados.
+// e responde só com base nisso. Config (url do backend + token de acesso) vem dentro dos
+// dados criptografados; a chave da IA nunca chega ao navegador.
 const chat = { historico: [], ocupado: false };
 
 function contextoGuia() {
@@ -369,21 +370,22 @@ async function perguntar(texto) {
   const cfg = DADOS.chat;
   bolha("eu", esc(texto));
   const resp = bolha("ia", `<span class="digitando"><i></i><i></i><i></i></span>`);
-  if (!cfg || !cfg.chave) {
-    resp.innerHTML = "O chat ainda não foi configurado neste site. (Falta a chave da IA na publicação.)";
+  if (!cfg || !cfg.url || !cfg.token) {
+    resp.innerHTML = "O chat ainda não foi configurado neste site.";
     return;
   }
   chat.ocupado = true;
   $("#chat-form").classList.add("ocupado");
   chat.historico.push({ role: "user", content: texto });
-  const mensagens = [{ role: "system", content: contextoGuia() }, ...chat.historico.slice(-10)];
   let saida = "";
   try {
+    // backend próprio (servidor-chat/): a chave da IA fica só no servidor
     const r = await fetch(cfg.url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.chave}`, "X-Title": "Guia Xingo" },
-      body: JSON.stringify({ model: cfg.modelo, messages: mensagens, stream: true, temperature: 0.3, max_tokens: 700 }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.token}` },
+      body: JSON.stringify({ contexto: contextoGuia(), mensagens: chat.historico.slice(-10) }),
     });
+    if (r.status === 429) { chat.historico.pop(); resp.textContent = "Muitas perguntas seguidas. Espere alguns minutos e tente de novo."; return; }
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const leitor = r.body.getReader();
     const dec = new TextDecoder();

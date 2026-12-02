@@ -7,10 +7,11 @@ A senha NÃO fica salva em lugar nenhum: vem da variável de ambiente SITE_SENHA
     $env:SITE_SENHA = "sua-senha"; python publicar.py            # só gera dist/
     $env:SITE_SENHA = "sua-senha"; python publicar.py --enviar   # gera e envia ao GitHub Pages
 
-Chat com IA (aba "Pergunte"): defina também CHAT_IA_CHAVE (chave OpenRouter, "sk-or-...").
-A chave vai DENTRO dos dados criptografados: só quem sabe a senha do site consegue usá-la.
-Crie a chave com limite de gasto em https://openrouter.ai/keys.
-Opcionais: CHAT_IA_MODELO (padrão anthropic/claude-haiku-5.5) e CHAT_IA_URL.
+Chat com IA (aba "Pergunte"): defina também
+  CHAT_API_URL  endereço público do backend, ex.: https://chat-turismo.seudominio.com.br/api/chat
+  CHAT_ACESSO   o mesmo token configurado no app servidor-chat do Coolify
+Os dois vão DENTRO dos dados criptografados (só quem sabe a senha do site usa o chat).
+A chave da IA não passa por aqui: fica só no servidor (ver servidor-chat/).
 
 Criptografia: AES-256-GCM, chave derivada da senha com PBKDF2-SHA256 (600 mil rodadas).
 O navegador faz o mesmo cálculo (WebCrypto) e abre tudo só no aparelho de quem digitou a senha.
@@ -36,8 +37,6 @@ ITERACOES = 600_000
 # arquivos do site que vão sem criptografia (só código e visual, nenhum dado)
 PUBLICOS = ["index.html", "app.js", "style.css", "manifest.json", "icon.svg"]
 REPO_PADRAO = "guia-xingo"
-CHAT_URL_PADRAO = "https://openrouter.ai/api/v1/chat/completions"
-CHAT_MODELO_PADRAO = "anthropic/claude-haiku-5.5"
 
 
 def cifrar(aes, dados: bytes) -> bytes:
@@ -86,16 +85,15 @@ def montar(senha: str, DIST: Path = DIST):
         p["foto"] = trocar(p.get("foto"))
         p["img"] = trocar(p.get("img"))
 
-    chave_chat = os.environ.get("CHAT_IA_CHAVE", "").strip()
-    if chave_chat:
-        dados["chat"] = {
-            "url": os.environ.get("CHAT_IA_URL") or CHAT_URL_PADRAO,
-            "modelo": os.environ.get("CHAT_IA_MODELO") or CHAT_MODELO_PADRAO,
-            "chave": chave_chat,
-        }
-        print(f"Chat IA: ligado ({dados['chat']['modelo']}).")
+    # Chat: o site só recebe o endereço do backend (servidor-chat/) e o token de acesso.
+    # A chave da IA NUNCA entra aqui — ela fica só no servidor (Coolify).
+    url_chat = os.environ.get("CHAT_API_URL", "").strip()
+    token_chat = os.environ.get("CHAT_ACESSO", "").strip()
+    if url_chat and token_chat:
+        dados["chat"] = {"url": url_chat, "token": token_chat}
+        print(f"Chat IA: ligado ({url_chat}).")
     else:
-        print("Chat IA: sem CHAT_IA_CHAVE — a aba Pergunte vai avisar que não está configurada.")
+        print("Chat IA: sem CHAT_API_URL/CHAT_ACESSO — a aba Pergunte vai avisar que não está configurada.")
 
     (DIST / "dados.bin").write_bytes(cifrar(aes, json.dumps(dados, ensure_ascii=False).encode()))
     (DIST / "cripto.json").write_text(json.dumps({
