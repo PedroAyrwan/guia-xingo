@@ -1,0 +1,12 @@
+# Repositório público: só código. Dados ficam locais;
+# o site publicado (branch gh-pages) leva tudo criptografado.
+dados/
+dist/
+site/data.json
+site/img/
+site/perfis/
+*.csv
+__pycache__/
+.claude/
+*.session
+.claude-flow/

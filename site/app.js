@@ -1,0 +1,414 @@
+const GRUPOS = {
+  passeios:   { nome: "Passeios", icone: "i-passeios",   cor: "--c-passeios" },
+  comer:      { nome: "Comer",    icone: "i-comer",      cor: "--c-comer" },
+  hospedagem: { nome: "Dormir",   icone: "i-hospedagem", cor: "--c-hospedagem" },
+  cidade:     { nome: "Cidade",   icone: "i-cidade",     cor: "--c-cidade" },
+};
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ic = (id, cls = "") => `<svg class="ic ${cls}"><use href="#${id}"/></svg>`;
+const corVar = (g) => `var(${GRUPOS[g]?.cor || "--c-cidade"})`;
+const corHex = (g) => getComputedStyle(document.documentElement).getPropertyValue(GRUPOS[g]?.cor || "--c-cidade").trim();
+
+let DADOS = { locais: [], posts: [] };
+let LOCAL_POR_ID = {};
+let POST_POR_SC = {};
+let mapa = null;
+
+/* ---------------- utilidades ---------------- */
+function tempoRelativo(iso) {
+  const d = new Date(iso);
+  const min = Math.floor((Date.now() - d) / 60000);
+  if (min < 60) return `há ${Math.max(1, min)} min`;
+  if (min < 1440) return `há ${Math.floor(min / 60)}h`;
+  const dias = Math.floor(min / 1440);
+  if (dias === 1) return "ontem";
+  if (dias < 7) return `há ${dias} dias`;
+  return d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+}
+const dataCompleta = (iso) => new Date(iso).toLocaleString("pt-BR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+function avatar(foto, nome, grupo, tam = "") {
+  return `<span class="avatar ${tam}" style="--c:${corVar(grupo)}">${
+    foto ? `<img ${srcImg(foto)} alt="" loading="lazy">` : esc((nome || "?").charAt(0))}</span>`;
+}
+function nota(l) {
+  return l.nota ? `<span class="nota">${ic("i-estrela", "cheio")}<b>${l.nota.toFixed(1).replace(".", ",")}</b> (${l.avaliacoes})</span>` : "";
+}
+const linkIG = (h) => `https://www.instagram.com/${encodeURIComponent(h)}/`;
+// "2026-12-14" -> Date local (sem fuso)
+const diaLocal = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d); };
+const dataEvento = (e) => {
+  if (!e || !e.data_inicio) return "";
+  const fmt = (iso) => diaLocal(iso).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+  let t = fmt(e.data_inicio);
+  if (e.data_fim && e.data_fim !== e.data_inicio) t += ` a ${fmt(e.data_fim)}`;
+  if (e.hora) t += ` · ${e.hora.replace(":00", "h").replace(":", "h")}`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const linkRota = (l) => `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}`;
+
+/* ---------------- feed ---------------- */
+function tagEvento(p, estilo = "") {
+  if (p.evento) return `<span class="tag-evento confirmado"${estilo}>${ic("i-evento")}${esc(p.evento.data_inicio ? dataEvento({ data_inicio: p.evento.data_inicio }) : "Evento")}</span>`;
+  return p.possivel_evento ? `<span class="tag-evento"${estilo}>${ic("i-evento")}Evento?</span>` : "";
+}
+
+function cardPost(p) {
+  return `
+    <article class="post" data-post="${esc(p.shortcode)}" tabindex="0">
+      <div class="post-cab">
+        ${avatar(p.foto, p.local, p.grupo)}
+        <div class="quem">
+          <div class="nome">${esc(p.local)}</div>
+          <div class="meta">@${esc(p.perfil)} · ${tempoRelativo(p.data)}</div>
+        </div>
+        ${tagEvento(p)}
+      </div>
+      ${p.img ? `<div class="post-img"><img ${srcImg(p.img)} alt="" loading="lazy">${p.video ? `<span class="play">${ic("i-play", "cheio")}</span>` : ""}</div>` : ""}
+      ${p.legenda ? `<p class="post-txt">${esc(p.legenda)}</p>` : ""}
+    </article>`;
+}
+
+function renderFeed(filtro = "todos") {
+  const posts = DADOS.posts.filter((p) =>
+    filtro === "todos" ? true : filtro === "evento" ? p.possivel_evento : p.grupo === filtro);
+  $("#feed").innerHTML = posts.length ? posts.map(cardPost).join("") : `<p class="vazio">Nada por aqui ainda.</p>`;
+
+  // carrossel só no "Tudo": agenda da IA (próximos eventos) ou, sem IA, os possíveis eventos
+  const agenda = (DADOS.agenda || []).map((sc) => POST_POR_SC[sc]).filter(Boolean);
+  const eventos = agenda.length ? agenda : DADOS.posts.filter((p) => p.possivel_evento);
+  $("#titulo-destaques").textContent = agenda.length ? "Próximos eventos" : "Pode ter evento";
+  $("#destaques").hidden = filtro !== "todos" || !eventos.length;
+  $("#titulo-feed").textContent = filtro === "todos" ? "Últimas novidades" : `${posts.length} posts`;
+  $("#carrossel").innerHTML = eventos.map((p) => `
+    <button class="dest" data-post="${esc(p.shortcode)}">
+      <div class="dest-img">${p.img ? `<img ${srcImg(p.img)} alt="" loading="lazy">` : ""}
+        ${p.evento && p.evento.data_inicio ? `<span class="dest-data">${esc(dataEvento(p.evento))}</span>` : ""}</div>
+      <div class="dest-txt">
+        ${p.evento && p.evento.titulo ? `<div class="dest-titulo">${esc(p.evento.titulo)}</div>` : ""}
+        <div class="dest-local">${avatar(p.foto, p.local, p.grupo, "p")}<span>${esc(p.local)}</span></div>
+        ${p.evento ? "" : `<div class="dest-legenda">${esc(p.legenda)}</div>`}
+      </div>
+    </button>`).join("");
+}
+
+/* ---------------- lugares ---------------- */
+function renderLugares() {
+  const grupo = $(".chip.ativo[data-grupo]").dataset.grupo;
+  const termo = $("#busca").value.trim().toLowerCase();
+  const lista = DADOS.locais
+    .filter((l) => grupo === "todos" || l.grupo === grupo)
+    .filter((l) => !termo || l.nome.toLowerCase().includes(termo) || l.tipo.toLowerCase().includes(termo))
+    .sort((a, b) => b.avaliacoes - a.avaliacoes || a.nome.localeCompare(b.nome));
+  $("#contagem").textContent = `${lista.length} lugares`;
+  $("#lista").innerHTML = lista.length ? lista.map((l) => `
+    <li><button class="lugar" data-lugar="${esc(l.id)}">
+      ${avatar(l.foto, l.nome, l.grupo)}
+      <span class="meio">
+        <span class="nome">${esc(l.nome)}</span>
+        <span class="info" style="display:block">${esc([l.tipo, l.preco && `R$ ${l.preco}`].filter(Boolean).join(" · ") || GRUPOS[l.grupo].nome)}</span>
+        ${nota(l)}
+      </span>
+      ${ic("i-seta")}
+    </button></li>`).join("") : `<li class="vazio">Nenhum lugar encontrado.</li>`;
+}
+
+/* ---------------- mapa ---------------- */
+function iniciarMapa() {
+  if (mapa) { mapa.invalidateSize(); return; }
+  mapa = L.map("mapa", { zoomControl: true, attributionControl: true }).setView([-9.65, -37.79], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mapa);
+  const pontos = [];
+  DADOS.locais.filter((l) => l.lat && l.lng).forEach((l) => {
+    const m = L.circleMarker([l.lat, l.lng], {
+      radius: 10, color: "#fff", weight: 2.5, fillColor: corHex(l.grupo), fillOpacity: 1,
+    }).addTo(mapa);
+    m.on("click", (e) => { L.DomEvent.stopPropagation(e); abrirPainel(l); });
+    pontos.push([l.lat, l.lng]);
+  });
+  mapa.on("click", () => ($("#painel").hidden = true));
+  if (pontos.length) mapa.fitBounds(pontos, { padding: [40, 40], maxZoom: 14 });
+  $("#legenda-mapa").innerHTML = Object.values(GRUPOS).map((g) => `<span style="--c:var(${g.cor})">${g.nome}</span>`).join("");
+}
+
+function abrirPainel(l) {
+  const p = $("#painel");
+  p.innerHTML = `
+    <button class="cartao-local" data-lugar="${esc(l.id)}" style="border:0;padding:0">
+      ${avatar(l.foto, l.nome, l.grupo)}
+      <span class="meio"><span class="nome" style="display:block">${esc(l.nome)}</span>
+      <span class="info">${esc(l.tipo)}</span> ${nota(l)}</span>
+      ${ic("i-seta")}
+    </button>
+    <div class="botoes">
+      <button class="btn" data-lugar="${esc(l.id)}">Ver lugar</button>
+      <a class="btn forte" href="${linkRota(l)}" target="_blank" rel="noopener">${ic("i-rota")}Como chegar</a>
+    </div>`;
+  p.hidden = false;
+}
+
+/* ---------------- tela de detalhe ---------------- */
+function cartaoEvento(e) {
+  if (!e) return "";
+  const linhas = [
+    e.data_inicio && [ "i-evento", dataEvento(e) ],
+    !e.data_inicio && e.hora && [ "i-relogio", e.hora ],
+    e.local && [ "i-pin", e.local ],
+    e.preco && [ "i-dinheiro", e.preco ],
+  ].filter(Boolean);
+  return `
+    <div class="cartao-evento">
+      <div class="ce-selo">${ic("i-evento")}Evento</div>
+      ${e.titulo ? `<h2 class="ce-titulo">${esc(e.titulo)}</h2>` : ""}
+      ${e.resumo ? `<p class="ce-resumo">${esc(e.resumo)}</p>` : ""}
+      ${linhas.length ? `<div class="dados">${linhas.map(([i, t]) => `<div>${ic(i)}<span>${esc(t)}</span></div>`).join("")}</div>` : ""}
+      <p class="ce-aviso">Informações lidas do post por IA — confira no Instagram.</p>
+    </div>`;
+}
+
+function telaPost(sc) {
+  const p = DADOS.posts.find((x) => x.shortcode === sc);
+  if (!p) return null;
+  const l = LOCAL_POR_ID[p.local_id];
+  const outros = DADOS.posts.filter((x) => x.perfil === p.perfil && x.shortcode !== sc && x.img);
+  return {
+    titulo: p.local,
+    html: `
+      ${p.img ? `<div class="det-img"><img ${srcImg(p.img)} alt=""></div>` : ""}
+      <div class="det-inner">
+        <div class="det-sec">
+          ${cartaoEvento(p.evento)}
+          <div class="det-data">${ic("i-relogio")}Postado ${esc(dataCompleta(p.data))}${!p.evento && p.possivel_evento ? ` · ${tagEvento(p, ' style="margin:0"')}` : ""}</div>
+          <p class="det-legenda">${esc(p.legenda) || "<i>Sem legenda.</i>"}</p>
+          <div class="botoes">
+            <a class="btn ig" href="${esc(p.url)}" target="_blank" rel="noopener">${ic("i-instagram")}${p.video ? "Ver vídeo" : "Abrir no Instagram"}</a>
+          </div>
+        </div>
+        <div class="det-sec">
+          <h3 class="det-titulo-sec">Quem postou</h3>
+          <button class="cartao-local" ${l ? `data-lugar="${esc(l.id)}"` : ""}>
+            ${avatar(p.foto, p.local, p.grupo)}
+            <span class="meio"><span class="nome" style="display:block">${esc(p.local)}</span>
+            <span class="info">@${esc(p.perfil)}${l?.tipo ? ` · ${esc(l.tipo)}` : ""}</span></span>
+            ${l ? ic("i-seta") : ""}
+          </button>
+        </div>
+        ${outros.length ? `
+        <div class="det-sec">
+          <h3 class="det-titulo-sec">Mais de @${esc(p.perfil)}</h3>
+          <div class="grade">${outros.slice(0, 9).map((o) => `<button data-post="${esc(o.shortcode)}" aria-label="Abrir post"><img ${srcImg(o.img)} alt="" loading="lazy"></button>`).join("")}</div>
+        </div>` : ""}
+      </div>`,
+  };
+}
+
+function telaLugar(id) {
+  const l = LOCAL_POR_ID[id];
+  if (!l) return null;
+  const g = GRUPOS[l.grupo];
+  const posts = l.instagram ? DADOS.posts.filter((x) => x.perfil === l.instagram && x.img) : [];
+  const botoes = [
+    l.instagram && `<a class="btn ig" href="${linkIG(l.instagram)}" target="_blank" rel="noopener">${ic("i-instagram")}Instagram</a>`,
+    l.lat && l.lng && `<a class="btn forte" href="${linkRota(l)}" target="_blank" rel="noopener">${ic("i-rota")}Como chegar</a>`,
+  ].filter(Boolean).join("");
+  const dados = [
+    l.nota && `<div>${ic("i-estrela", "cheio")}<span><b>${l.nota.toFixed(1).replace(".", ",")}</b> no Google · ${l.avaliacoes} avaliações</span></div>`,
+    l.preco && `<div>${ic("i-dinheiro")}<span>R$ ${esc(l.preco)} por pessoa</span></div>`,
+    l.obs && !l.obs.startsWith("candidatos") && `<div>${ic("i-pin")}<span>${esc(l.obs)}</span></div>`,
+  ].filter(Boolean).join("");
+  return {
+    titulo: l.nome,
+    html: `
+      <div class="det-inner">
+        <div class="det-cab">
+          ${avatar(l.foto, l.nome, l.grupo, "g")}
+          <h2>${esc(l.nome)}</h2>
+          <span class="selo" style="--c:${corVar(l.grupo)}">${ic(g.icone)}${esc(l.tipo || g.nome)}</span>
+          ${l.instagram ? `<span class="info">@${esc(l.instagram)}</span>` : ""}
+        </div>
+        ${botoes ? `<div class="det-sec"><div class="botoes" style="margin:0">${botoes}</div></div>` : ""}
+        ${dados ? `<div class="det-sec"><div class="dados">${dados}</div></div>` : ""}
+        <div class="det-sec">
+          <h3 class="det-titulo-sec">Posts recentes</h3>
+          ${posts.length
+            ? `<div class="grade">${posts.map((o) => `<button data-post="${esc(o.shortcode)}" aria-label="Abrir post"><img ${srcImg(o.img)} alt="" loading="lazy">${o.video ? `<span class="play" style="top:6px;right:6px;width:24px;height:24px">${ic("i-play", "cheio")}</span>` : ""}</button>`).join("")}</div>`
+            : `<p class="vazio" style="padding:16px 0">${l.instagram ? "Nenhum post coletado nos últimos 30 dias." : "Este lugar não tem Instagram."}</p>`}
+        </div>
+      </div>`,
+  };
+}
+
+function mostrarDetalhe() {
+  const [tipo, id] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const tela = tipo === "post" ? telaPost(id) : tipo === "lugar" ? telaLugar(id) : null;
+  const det = $("#detalhe");
+  if (!tela) {
+    det.hidden = true;
+    document.body.classList.remove("travado");
+    return;
+  }
+  $("#detalhe-titulo").textContent = tela.titulo;
+  $("#detalhe-corpo").innerHTML = tela.html;
+  $("#detalhe-corpo").scrollTop = 0;
+  det.hidden = false;
+  document.body.classList.add("travado");
+}
+
+let navegouDentro = false;
+function irPara(hash) {
+  navegouDentro = true;
+  location.hash = hash;
+}
+function voltar() {
+  if (navegouDentro && history.length > 1) history.back();
+  else { history.replaceState(null, "", location.pathname); mostrarDetalhe(); }
+}
+
+/* ---------------- navegação ---------------- */
+function abrirAba(nome) {
+  const jaAtiva = $(`#aba-${nome}`).classList.contains("ativa");
+  $$(".aba").forEach((s) => s.classList.toggle("ativa", s.id === `aba-${nome}`));
+  $$(".aba-btn").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === nome));
+  $("#painel").hidden = true;
+  if (nome === "mapa") setTimeout(iniciarMapa, 0);
+  window.scrollTo({ top: 0, behavior: jaAtiva ? "smooth" : "auto" });
+}
+
+// cliques: qualquer elemento com data-post / data-lugar abre a tela de detalhe
+document.addEventListener("click", (e) => {
+  const alvo = e.target.closest("[data-post],[data-lugar]");
+  if (!alvo || e.target.closest("a")) return;
+  if (alvo.dataset.post) irPara(`post/${alvo.dataset.post}`);
+  else irPara(`lugar/${alvo.dataset.lugar}`);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".post")) e.target.click();
+  if (e.key === "Escape" && !$("#detalhe").hidden) voltar();
+});
+$("#detalhe-voltar").addEventListener("click", voltar);
+window.addEventListener("hashchange", mostrarDetalhe);
+
+$$(".aba-btn").forEach((b) => b.addEventListener("click", () => abrirAba(b.dataset.aba)));
+$$("[data-filtro]").forEach((b) => b.addEventListener("click", () => {
+  $$("[data-filtro]").forEach((x) => x.classList.toggle("ativo", x === b));
+  renderFeed(b.dataset.filtro);
+  window.scrollTo({ top: 0 });
+}));
+$$("[data-grupo]").forEach((b) => b.addEventListener("click", () => {
+  $$("[data-grupo]").forEach((x) => x.classList.toggle("ativo", x === b));
+  renderLugares();
+}));
+$("#busca").addEventListener("input", renderLugares);
+
+/* ---------------- imagens criptografadas ---------------- */
+// No site publicado, dados e imagens vão criptografados (AES-GCM). As imagens chegam
+// como "cripto:img/x.jpg"; aqui são baixadas (.bin), abertas e viram blob: URL.
+let CHAVE = null;
+const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+function srcImg(path) {
+  return String(path).startsWith("cripto:")
+    ? `src="${PIXEL}" data-cripto="${esc(path.slice(7))}"`
+    : `src="${esc(path)}"`;
+}
+const blobs = new Map();
+async function abrirArquivo(path) {
+  const buf = new Uint8Array(await (await fetch(path + ".bin")).arrayBuffer());
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, CHAVE, buf.slice(12));
+}
+function urlImagem(path) {
+  if (!blobs.has(path)) {
+    blobs.set(path, abrirArquivo(path).then((b) => URL.createObjectURL(new Blob([b], { type: "image/jpeg" }))));
+  }
+  return blobs.get(path);
+}
+const olhoImg = "IntersectionObserver" in window ? new IntersectionObserver((itens) => {
+  itens.forEach((it) => {
+    if (!it.isIntersecting) return;
+    olhoImg.unobserve(it.target);
+    const img = it.target;
+    urlImagem(img.dataset.cripto).then((u) => { img.src = u; }).catch(() => {});
+  });
+}, { rootMargin: "600px" }) : null;
+new MutationObserver(() => {
+  $$("img[data-cripto]:not([data-vigiado])").forEach((img) => {
+    img.dataset.vigiado = "1";
+    if (olhoImg) olhoImg.observe(img);
+    else urlImagem(img.dataset.cripto).then((u) => { img.src = u; }).catch(() => {});
+  });
+}).observe(document.body, { childList: true, subtree: true });
+
+/* ---------------- senha ---------------- */
+const b64 = {
+  de: (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)),
+  para: (u) => btoa(String.fromCharCode(...new Uint8Array(u))),
+};
+async function derivarChave(senha, info) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: b64.de(info.salt), iterations: info.iter, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+}
+async function abrirDados(chave) {
+  CHAVE = chave;
+  return JSON.parse(new TextDecoder().decode(await abrirArquivo("dados")));
+}
+async function carregarCriptografado(info) {
+  const LS = "xingo-chave-" + info.salt.slice(0, 8);
+  // chave lembrada neste aparelho (não precisa digitar de novo)
+  try {
+    const salva = localStorage.getItem(LS);
+    if (salva) {
+      const k = await crypto.subtle.importKey("raw", b64.de(salva), "AES-GCM", true, ["decrypt"]);
+      return await abrirDados(k);
+    }
+  } catch { try { localStorage.removeItem(LS); } catch {} }
+
+  const tela = $("#cadeado"), form = $("#cadeado-form"), campo = $("#cadeado-senha"), erro = $("#cadeado-erro");
+  tela.hidden = false;
+  setTimeout(() => campo.focus(), 50);
+  return new Promise((resolve) => {
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      erro.textContent = "";
+      form.classList.add("carregando");
+      try {
+        const k = await derivarChave(campo.value, info);
+        const d = await abrirDados(k);
+        try { localStorage.setItem(LS, b64.para(await crypto.subtle.exportKey("raw", k))); } catch {}
+        tela.hidden = true;
+        resolve(d);
+      } catch {
+        erro.textContent = "Senha errada. Tente de novo.";
+        campo.select();
+      } finally {
+        form.classList.remove("carregando");
+      }
+    });
+  });
+}
+
+/* ---------------- início ---------------- */
+async function carregarDados() {
+  // site publicado tem cripto.json (dados com senha); local usa data.json direto
+  const c = await fetch("cripto.json");
+  if (c.ok) {
+    if (!window.crypto || !crypto.subtle) throw new Error("navegador sem criptografia (precisa de https)");
+    return carregarCriptografado(await c.json());
+  }
+  const r = await fetch("data.json");
+  if (!r.ok) throw new Error("sem dados");
+  return r.json();
+}
+carregarDados()
+  .then((d) => {
+    DADOS = d;
+    LOCAL_POR_ID = Object.fromEntries(d.locais.map((l) => [l.id, l]));
+    POST_POR_SC = Object.fromEntries(d.posts.map((p) => [p.shortcode, p]));
+    renderFeed();
+    renderLugares();
+    mostrarDetalhe(); // se abriu com link direto (#post/... ou #lugar/...)
+  })
+  .catch(() => { $("#feed").innerHTML = `<p class="vazio">Não consegui carregar os dados.</p>`; });
