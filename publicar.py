@@ -7,6 +7,11 @@ A senha NÃO fica salva em lugar nenhum: vem da variável de ambiente SITE_SENHA
     $env:SITE_SENHA = "sua-senha"; python publicar.py            # só gera dist/
     $env:SITE_SENHA = "sua-senha"; python publicar.py --enviar   # gera e envia ao GitHub Pages
 
+Chat com IA (aba "Pergunte"): defina também CHAT_IA_CHAVE (chave OpenRouter, "sk-or-...").
+A chave vai DENTRO dos dados criptografados: só quem sabe a senha do site consegue usá-la.
+Crie a chave com limite de gasto em https://openrouter.ai/keys.
+Opcionais: CHAT_IA_MODELO (padrão anthropic/claude-haiku-5.5) e CHAT_IA_URL.
+
 Criptografia: AES-256-GCM, chave derivada da senha com PBKDF2-SHA256 (600 mil rodadas).
 O navegador faz o mesmo cálculo (WebCrypto) e abre tudo só no aparelho de quem digitou a senha.
 """
@@ -30,6 +35,8 @@ ITERACOES = 600_000
 # arquivos do site que vão sem criptografia (só código e visual, nenhum dado)
 PUBLICOS = ["index.html", "app.js", "style.css", "manifest.json", "icon.svg"]
 REPO_PADRAO = "guia-xingo"
+CHAT_URL_PADRAO = "https://openrouter.ai/api/v1/chat/completions"
+CHAT_MODELO_PADRAO = "anthropic/claude-haiku-5.5"
 
 
 def cifrar(aes, dados: bytes) -> bytes:
@@ -37,10 +44,13 @@ def cifrar(aes, dados: bytes) -> bytes:
     return iv + aes.encrypt(iv, dados, None)
 
 
-def montar(senha: str):
+def montar(senha: str, DIST: Path = DIST):
     if DIST.exists():
+        # só apaga pasta que seja uma saída anterior deste script (proteção contra --saida errado)
+        if any(DIST.iterdir()) and not (DIST / "cripto.json").exists():
+            sys.exit(f"{DIST} não está vazia e não parece uma saída do publicar.py — escolha outra pasta.")
         shutil.rmtree(DIST)
-    DIST.mkdir()
+    DIST.mkdir(parents=True)
     for nome in PUBLICOS:
         shutil.copy2(SITE / nome, DIST / nome)
     (DIST / ".nojekyll").write_text("")
@@ -72,6 +82,17 @@ def montar(senha: str):
         p["foto"] = trocar(p.get("foto"))
         p["img"] = trocar(p.get("img"))
 
+    chave_chat = os.environ.get("CHAT_IA_CHAVE", "").strip()
+    if chave_chat:
+        dados["chat"] = {
+            "url": os.environ.get("CHAT_IA_URL") or CHAT_URL_PADRAO,
+            "modelo": os.environ.get("CHAT_IA_MODELO") or CHAT_MODELO_PADRAO,
+            "chave": chave_chat,
+        }
+        print(f"Chat IA: ligado ({dados['chat']['modelo']}).")
+    else:
+        print("Chat IA: sem CHAT_IA_CHAVE — a aba Pergunte vai avisar que não está configurada.")
+
     (DIST / "dados.bin").write_bytes(cifrar(aes, json.dumps(dados, ensure_ascii=False).encode()))
     (DIST / "cripto.json").write_text(json.dumps({
         "salt": base64.b64encode(salt).decode(),
@@ -81,7 +102,7 @@ def montar(senha: str):
           f"{n_img} imagens criptografadas.")
 
 
-def enviar(repo: str):
+def enviar(repo: str, DIST: Path = DIST):
     """Publica dist/ na branch gh-pages do repositório (substitui o conteúdo anterior)."""
     dono = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -102,6 +123,7 @@ def enviar(repo: str):
 def main():
     ap = argparse.ArgumentParser(description="Gera o site com senha em dist/ e (opcional) publica.")
     ap.add_argument("--enviar", action="store_true", help="publica dist/ no GitHub Pages")
+    ap.add_argument("--saida", type=Path, default=DIST, help="pasta de saída (padrão: dist/)")
     ap.add_argument("--repo", default=REPO_PADRAO, help=f"nome do repositório (padrão: {REPO_PADRAO})")
     args = ap.parse_args()
 
@@ -111,9 +133,9 @@ def main():
     if not (SITE / "data.json").exists():
         sys.exit("Sem site/data.json — rode python gerar_dados.py antes.")
 
-    montar(senha)
+    montar(senha, args.saida)
     if args.enviar:
-        enviar(args.repo)
+        enviar(args.repo, args.saida)
 
 
 if __name__ == "__main__":

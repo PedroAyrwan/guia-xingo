@@ -303,6 +303,137 @@ $$("[data-grupo]").forEach((b) => b.addEventListener("click", () => {
 }));
 $("#busca").addEventListener("input", renderLugares);
 
+/* ---------------- chat com IA ---------------- */
+// A IA recebe um resumo dos dados do guia (lugares, notas, preços, eventos, posts recentes)
+// e responde só com base nisso. Config (url/modelo/chave) vem dentro dos dados criptografados.
+const chat = { historico: [], ocupado: false };
+
+function contextoGuia() {
+  const hoje = new Date();
+  const locais = DADOS.locais.map((l) => [
+    l.id, l.nome, GRUPOS[l.grupo]?.nome || l.grupo, l.tipo,
+    l.nota ? `${String(l.nota).replace(".", ",")}★ (${l.avaliacoes} aval.)` : "sem nota",
+    l.preco ? `R$ ${l.preco}` : "",
+    l.obs, l.instagram ? "@" + l.instagram : "",
+  ].filter(Boolean).join(" | ")).join("\n");
+  const eventos = (DADOS.agenda || []).map((sc) => POST_POR_SC[sc]).filter(Boolean).map((p) => {
+    const e = p.evento;
+    return `- ${e.titulo || "Evento"} | ${dataEvento(e)} | ${e.local || "?"} | ${e.preco || "preço não informado"} | por ${p.local} (lugar ${p.local_id || "?"}, post ${p.shortcode})`;
+  }).join("\n") || "(nenhum evento futuro encontrado)";
+  const posts = DADOS.posts.slice(0, 30).map((p) =>
+    `- [${p.data.slice(0, 10)}] ${p.local} (post ${p.shortcode}): ${(p.legenda || "").replace(/\s+/g, " ").slice(0, 220)}`).join("\n");
+  return `Você é o assistente do guia "Cânions do Xingó", de Canindé de São Francisco (Sergipe), \
+região dos cânions do rio São Francisco. Hoje é ${hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
+
+Regras:
+- Responda em português do Brasil, curto e direto (é lido no celular): no máximo ~8 linhas ou uma lista curta.
+- Use SOMENTE os dados abaixo. Se não souber (ex.: preço exato, horário), diga que não tem a informação e sugira ver o Instagram do lugar.
+- "Custo-benefício": combine nota alta + muitas avaliações + faixa de preço menor. Explique em 1 linha por quê.
+- Ao citar um lugar, escreva como link markdown: [Nome do lugar](#lugar/ID). Ao citar um post/evento: [texto](#post/CODIGO).
+- Não invente lugares, telefones nem endereços.
+
+LUGARES (id | nome | grupo | tipo | nota Google | faixa de preço | observação | instagram):
+${locais}
+
+PRÓXIMOS EVENTOS (lidos dos posts por IA):
+${eventos}
+
+POSTS RECENTES DO INSTAGRAM:
+${posts}`;
+}
+
+// markdown mínimo e seguro: escapa tudo, depois liga **negrito**, listas e links internos
+function mdSeguro(txt) {
+  let h = esc(txt);
+  h = h.replace(/\[([^\]]+)\]\((#(?:lugar|post)\/[A-Za-z0-9_\-]+)\)/g, '<a href="$2">$1</a>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  h = h.split("\n").map((l) => /^\s*[-*•]\s+/.test(l) ? `<li>${l.replace(/^\s*[-*•]\s+/, "")}</li>` : l).join("\n");
+  h = h.replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m.replace(/\n/g, "")}</ul>`);
+  return h.replace(/\n/g, "<br>");
+}
+
+function bolha(papel, html) {
+  $("#chat-boas-vindas").hidden = true;
+  const el = document.createElement("div");
+  el.className = `msg ${papel}`;
+  el.innerHTML = html;
+  $("#chat").appendChild(el);
+  rolarChat();
+  return el;
+}
+function rolarChat() { window.scrollTo({ top: document.body.scrollHeight }); }
+
+async function perguntar(texto) {
+  texto = texto.trim();
+  if (!texto || chat.ocupado) return;
+  const cfg = DADOS.chat;
+  bolha("eu", esc(texto));
+  const resp = bolha("ia", `<span class="digitando"><i></i><i></i><i></i></span>`);
+  if (!cfg || !cfg.chave) {
+    resp.innerHTML = "O chat ainda não foi configurado neste site. (Falta a chave da IA na publicação.)";
+    return;
+  }
+  chat.ocupado = true;
+  $("#chat-form").classList.add("ocupado");
+  chat.historico.push({ role: "user", content: texto });
+  const mensagens = [{ role: "system", content: contextoGuia() }, ...chat.historico.slice(-10)];
+  let saida = "";
+  try {
+    const r = await fetch(cfg.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.chave}`, "X-Title": "Guia Xingo" },
+      body: JSON.stringify({ model: cfg.modelo, messages: mensagens, stream: true, temperature: 0.3, max_tokens: 700 }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const leitor = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await leitor.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const linhas = buf.split("\n");
+      buf = linhas.pop();
+      for (const l of linhas) {
+        if (!l.startsWith("data:")) continue;
+        const dado = l.slice(5).trim();
+        if (dado === "[DONE]") continue;
+        try {
+          const pedaco = JSON.parse(dado).choices?.[0]?.delta?.content;
+          if (pedaco) { saida += pedaco; resp.innerHTML = mdSeguro(saida); rolarChat(); }
+        } catch { /* linha incompleta ou comentário do servidor */ }
+      }
+    }
+    if (!saida) throw new Error("resposta vazia");
+    chat.historico.push({ role: "assistant", content: saida });
+  } catch (e) {
+    chat.historico.pop();
+    resp.classList.add("erro");
+    resp.textContent = "Não consegui responder agora. Tente de novo em instantes.";
+    console.warn("chat IA:", e);
+  } finally {
+    chat.ocupado = false;
+    $("#chat-form").classList.remove("ocupado");
+  }
+}
+
+const campoChat = $("#chat-texto");
+function ajustarAltura() { campoChat.style.height = "auto"; campoChat.style.height = Math.min(campoChat.scrollHeight, 120) + "px"; }
+campoChat.addEventListener("input", ajustarAltura);
+campoChat.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#chat-form").requestSubmit(); }
+});
+$("#chat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = campoChat.value;
+  campoChat.value = ""; ajustarAltura();
+  perguntar(t);
+});
+$("#sugestoes").addEventListener("click", (e) => {
+  const b = e.target.closest(".sugestao");
+  if (b) perguntar(b.textContent);
+});
+
 /* ---------------- imagens criptografadas ---------------- */
 // No site publicado, dados e imagens vão criptografados (AES-GCM). As imagens chegam
 // como "cripto:img/x.jpg"; aqui são baixadas (.bin), abertas e viram blob: URL.
