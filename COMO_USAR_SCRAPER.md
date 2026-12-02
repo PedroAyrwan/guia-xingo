@@ -108,3 +108,16 @@ Teste com poucos: `python extrair_eventos.py --limite 3`. Trocar modelo: `--mode
 Se a chave em `OPENROUTER_API_KEY` não começar com `sk-or-`, o script usa o OmniRoute em
 `http://localhost:20128` com o modelo `gpt-5.6-luna` (lê imagem). O OmniRoute precisa estar no ar
 (túnel ssh na porta 20128). Não use `auto/vision`: ele caiu no DuckDuckGo e falhou com imagem.
+
+## Publicar o site (GitHub Pages, com senha)
+
+Site: https://pedroayrwan.github.io/guia-xingo/ — abre só com senha. A senha não fica salva
+em arquivo nenhum; você passa na hora:
+
+```
+$env:SITE_SENHA = "SUA-SENHA"; python publicar.py --enviar; Remove-Item Env:SITE_SENHA
+```
+
+Isso criptografa `site/data.json` e as imagens (AES-256-GCM) em `dist/` e envia para a branch
+`gh-pages`. O repositório público (branch `main`) só tem código — dados, CSVs e imagens ficam no seu PC.
+Cada aparelho digita a senha 1 vez; depois o navegador lembra. Trocar a senha = publicar de novo com outra.
