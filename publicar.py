@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -49,7 +50,10 @@ def montar(senha: str, DIST: Path = DIST):
         # só apaga pasta que seja uma saída anterior deste script (proteção contra --saida errado)
         if any(DIST.iterdir()) and not (DIST / "cripto.json").exists():
             sys.exit(f"{DIST} não está vazia e não parece uma saída do publicar.py — escolha outra pasta.")
-        shutil.rmtree(DIST)
+        def liberar(func, caminho, _erro):  # Windows: objetos do .git são somente-leitura
+            os.chmod(caminho, stat.S_IWRITE)
+            func(caminho)
+        shutil.rmtree(DIST, onexc=liberar)
     DIST.mkdir(parents=True)
     for nome in PUBLICOS:
         shutil.copy2(SITE / nome, DIST / nome)
