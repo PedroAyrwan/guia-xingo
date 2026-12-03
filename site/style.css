@@ -381,6 +381,17 @@ main { max-width: 720px; margin: 0 auto; }
 .msg.ia ul { margin: 4px 0; padding-left: 18px; }
 .msg.ia li { margin: 3px 0; }
 .msg.erro { color: #c0392b; }
+.fontes { margin: 10px -4px -2px; padding-top: 10px; border-top: 1px solid var(--linha); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.fontes-tit { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); padding: 0 4px; }
+.msg.ia .fonte { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 12px; background: var(--bg); border: 0; color: var(--texto); font-weight: 400; }
+.msg.ia .fonte a, .msg.ia .fonte.perfil { border: 0; color: inherit; font-weight: inherit; }
+.fonte .f-img { flex: 0 0 44px; height: 44px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; background: var(--terra-claro); color: var(--terra); }
+.fonte .f-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fonte .f-img svg, .fonte .f-ig svg { width: 20px; height: 20px; }
+.fonte .f-meio { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.fonte .f-meio b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fonte .f-meio small { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg.ia .fonte .f-ig { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--terra); }
 .digitando { display: inline-flex; gap: 4px; padding: 4px 0; }
 .digitando i { width: 7px; height: 7px; border-radius: 50%; background: var(--suave); animation: pisca 1.2s infinite ease-in-out; }
 .digitando i:nth-child(2) { animation-delay: .15s; }

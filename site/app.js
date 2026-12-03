@@ -331,6 +331,8 @@ Regras:
 - Use SOMENTE os dados abaixo. Se não souber (ex.: preço exato, horário), diga que não tem a informação e sugira ver o Instagram do lugar.
 - "Custo-benefício": combine nota alta + muitas avaliações + faixa de preço menor. Explique em 1 linha por quê.
 - Ao citar um lugar, escreva como link markdown: [Nome do lugar](#lugar/ID). Ao citar um post/evento: [texto](#post/CODIGO).
+- Sempre que uma informação vier de um evento ou post, cite o link do post de onde ela saiu (#post/CODIGO). \
+Ao sugerir olhar o Instagram de alguém, cite o lugar com link (#lugar/ID).
 - Não invente lugares, telefones nem endereços.
 
 LUGARES (id | nome | grupo | tipo | nota Google | faixa de preço | observação | instagram):
@@ -351,6 +353,31 @@ function mdSeguro(txt) {
   h = h.split("\n").map((l) => /^\s*[-*•]\s+/.test(l) ? `<li>${l.replace(/^\s*[-*•]\s+/, "")}</li>` : l).join("\n");
   h = h.replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m.replace(/\n/g, "")}</ul>`);
   return h.replace(/\n/g, "<br>");
+}
+
+// "De onde veio isso": cartões dos posts e perfis citados na resposta da IA
+function fontesChat(txt) {
+  const citados = (tipo) => [...new Set([...txt.matchAll(new RegExp(`#${tipo}\\/([A-Za-z0-9_\\-]+)`, "g"))].map((m) => m[1]))];
+  const posts = citados("post").map((sc) => POST_POR_SC[sc]).filter(Boolean).slice(0, 3);
+  const perfis = new Set(posts.map((p) => p.perfil));
+  const lugares = citados("lugar").map((id) => LOCAL_POR_ID[id])
+    .filter((l) => l?.instagram && !perfis.has(l.instagram)).slice(0, 3);
+  if (!posts.length && !lugares.length) return "";
+  const cartaoPost = (p) => `
+    <div class="fonte">
+      <a class="f-img" href="#post/${esc(p.shortcode)}" aria-label="Abrir post">${p.img ? `<img ${srcImg(p.img)} alt="" loading="lazy">` : ic("i-instagram")}</a>
+      <a class="f-meio" href="#post/${esc(p.shortcode)}">
+        <b>${esc(p.evento?.titulo || p.local)}</b>
+        <small>Post de @${esc(p.perfil)} · ${esc(dataCompleta(p.data))}</small>
+      </a>
+      <a class="f-ig" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="Abrir no Instagram">${ic("i-instagram")}</a>
+    </div>`;
+  const cartaoPerfil = (l) => `
+    <a class="fonte perfil" href="${esc(linkIG(l.instagram))}" target="_blank" rel="noopener">
+      <span class="f-img">${ic("i-instagram")}</span>
+      <span class="f-meio"><b>${esc(l.nome)}</b><small>@${esc(l.instagram)} no Instagram</small></span>
+    </a>`;
+  return `<div class="fontes"><div class="fontes-tit">De onde veio</div>${posts.map(cartaoPost).join("")}${lugares.map(cartaoPerfil).join("")}</div>`;
 }
 
 function bolha(papel, html) {
@@ -408,6 +435,8 @@ async function perguntar(texto) {
     }
     if (!saida) throw new Error("resposta vazia");
     chat.historico.push({ role: "assistant", content: saida });
+    resp.insertAdjacentHTML("beforeend", fontesChat(saida));
+    rolarChat();
   } catch (e) {
     chat.historico.pop();
     resp.classList.add("erro");
