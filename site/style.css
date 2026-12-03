@@ -391,6 +391,13 @@ main { max-width: 720px; margin: 0 auto; }
 .fonte .f-meio { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .fonte .f-meio b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fonte .f-meio small { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.relacionados { margin: 10px -4px -2px; padding-top: 10px; border-top: 1px solid var(--linha); min-width: 0; }
+.rel-faixa { display: flex; gap: 8px; overflow-x: auto; padding: 6px 4px 2px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.rel-faixa::-webkit-scrollbar { display: none; }
+.msg.ia .rel { flex: 0 0 96px; scroll-snap-align: start; border: 0; color: var(--texto); font-weight: 400; display: flex; flex-direction: column; gap: 4px; }
+.rel img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; background: var(--terra-claro); display: block; }
+.rel span { font-size: 11.5px; line-height: 1.2; color: var(--suave); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.msg.ia:has(.relacionados) { width: 88%; }
 .msg.ia .fonte .f-ig { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--terra); }
 .digitando { display: inline-flex; gap: 4px; padding: 4px 0; }
 .digitando i { width: 7px; height: 7px; border-radius: 50%; background: var(--suave); animation: pisca 1.2s infinite ease-in-out; }

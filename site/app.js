@@ -355,6 +355,62 @@ function mdSeguro(txt) {
   return h.replace(/\n/g, "<br>");
 }
 
+// Postagens relacionadas à pergunta: busca simples por palavras (sem acento) em todos os posts
+const semAcento = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const PALAVRAS_VAZIAS = new Set(("a o as os um uma uns umas de da do das dos em no na nos nas por para pra pro com sem " +
+  "que qual quais quando onde como e ou se tem ter ha algum alguma alguns algumas mes dia hoje amanha semana " +
+  "esse essa este esta isso aqui la canind caninde sao francisco xingo voce me eu quero queria saber tipo " +
+  "lugar lugares melhor bom boa mais muito vivo ver dica dicas " +
+  "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro").split(" "));
+const GENERICOS = new Set(["evento", "festa"]); // só contam junto de um assunto específico
+const SINONIMOS = {
+  musica: ["musica", "show", "ao vivo", "banda", "forro", "pagode", "sertanejo", "voz e violao", "dj", "arrocha", "cantor", "seresta", "louvor"],
+  show: ["show", "musica", "ao vivo", "banda", "forro", "cantor"],
+  festa: ["festa", "evento", "show", "comemora", "festival", "programac"],
+  evento: ["evento", "festa", "show", "programac", "festival", "campeonato"],
+  comer: ["comer", "comida", "almoco", "jantar", "restaurante", "prato", "cardapio", "peixe", "tilapia"],
+  peixe: ["peixe", "tilapia", "pescad", "camar"],
+  passeio: ["passeio", "catamara", "lancha", "trilha", "canion", "barco", "mergulho"],
+  promocao: ["promoc", "desconto", "cortesia", "gratis", "oferta"],
+};
+function postsRelacionados(pergunta, excluir, max = 6) {
+  // cada palavra da pergunta vira um grupo de termos; o post pontua por grupo encontrado
+  const palavras = semAcento(pergunta).match(/[a-z0-9]{3,}/g) || [];
+  const grupos = new Map();
+  for (const w of palavras) {
+    if (PALAVRAS_VAZIAS.has(w)) continue;
+    const chave = Object.keys(SINONIMOS).find((k) => w.startsWith(k.slice(0, 5)));
+    const nome = chave || w;
+    if (!grupos.has(nome)) grupos.set(nome, chave ? SINONIMOS[chave] : [w.length > 5 ? w.slice(0, -1) : w]);
+  }
+  const especificos = [...grupos.keys()].filter((g) => !GENERICOS.has(g));
+  if (!grupos.size) return [];
+  const hoje = new Date().toISOString().slice(0, 10);
+  return DADOS.posts
+    .filter((p) => p.img && !excluir.has(p.shortcode))
+    .map((p) => {
+      const txt = semAcento(`${p.legenda} ${p.evento?.titulo || ""} ${p.evento?.resumo || ""} ${p.local}`);
+      const achou = (g) => grupos.get(g).some((t) => txt.includes(t));
+      const nEsp = especificos.filter(achou).length;
+      if (especificos.length && !nEsp) return { p, n: 0 };
+      const nGen = [...grupos.keys()].filter((g) => GENERICOS.has(g) && achou(g)).length;
+      const futuro = (p.evento?.data_fim || p.evento?.data_inicio || "") >= hoje;
+      const n = nEsp * 2 + nGen;
+      return { p, n: n + (n && futuro ? 0.5 : 0) };
+    })
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.p.data.localeCompare(a.p.data))
+    .slice(0, max).map((x) => x.p);
+}
+function htmlRelacionados(posts) {
+  if (!posts.length) return "";
+  return `<div class="relacionados"><div class="fontes-tit">Postagens relacionadas</div><div class="rel-faixa">${posts.map((p) => `
+    <a class="rel" href="#post/${esc(p.shortcode)}">
+      <img ${srcImg(p.img)} alt="" loading="lazy">
+      <span>${esc(p.local)}</span>
+    </a>`).join("")}</div></div>`;
+}
+
 // "De onde veio isso": cartões dos posts e perfis citados na resposta da IA
 function fontesChat(txt) {
   const citados = (tipo) => [...new Set([...txt.matchAll(new RegExp(`#${tipo}\\/([A-Za-z0-9_\\-]+)`, "g"))].map((m) => m[1]))];
@@ -436,6 +492,8 @@ async function perguntar(texto) {
     if (!saida) throw new Error("resposta vazia");
     chat.historico.push({ role: "assistant", content: saida });
     resp.insertAdjacentHTML("beforeend", fontesChat(saida));
+    const citados = new Set([...saida.matchAll(/#post\/([A-Za-z0-9_\-]+)/g)].map((m) => m[1]));
+    resp.insertAdjacentHTML("beforeend", htmlRelacionados(postsRelacionados(texto, citados)));
     rolarChat();
   } catch (e) {
     chat.historico.pop();
