@@ -33,7 +33,7 @@ celular ──HTTPS──> servidor-chat (Coolify, domínio público) ──rede
 Gera, salva para o `publicar.py` e copia para a área de transferência (para colar no Coolify):
 
 ```powershell
-$t = -join ((48..57)+(97..102) | Get-Random -Count 40 | ForEach-Object {[char]$_}); setx CHAT_ACESSO $t; Set-Clipboard $t
+$t = -join (1..48 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }); setx CHAT_ACESSO $t; Set-Clipboard $t
 ```
 
 Depois, para publicar o site com o chat ligado:
