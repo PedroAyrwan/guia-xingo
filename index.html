@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Canindé Xingó Guia</title>
+  <meta name="description" content="O que está rolando em Canindé de São Francisco: passeios, comida, hospedagem e eventos.">
+  <meta name="theme-color" content="#b4532a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Xingó Guia">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Ícones (estilo Lucide) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-tudo" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+      <symbol id="i-evento" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
+      <symbol id="i-passeios" viewBox="0 0 24 24"><path d="M12 10.19V14M12 2v3M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-8.19-3.64a2 2 0 0 0-1.62 0L3 14a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol>
+      <symbol id="i-comer" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
+      <symbol id="i-hospedagem" viewBox="0 0 24 24"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20"/></symbol>
+      <symbol id="i-cidade" viewBox="0 0 24 24"><path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M4 18h16M12 2l8 5H4z"/></symbol>
+      <symbol id="i-agora" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></symbol>
+      <symbol id="i-mapa" viewBox="0 0 24 24"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.66-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9L8.1 3.45a2 2 0 0 1 1.8 0zM15 5.76v15M9 3.24v15"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+      <symbol id="i-busca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></symbol>
+      <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-instagram" viewBox="0 0 24 24"><rect width="20" height="20" x="2" y="2" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37zM17.5 6.5h.01"/></symbol>
+      <symbol id="i-rota" viewBox="0 0 24 24"><path d="M3 11 22 2l-9 19-2-8-8-2z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+      <symbol id="i-estrela" viewBox="0 0 24 24"><path d="M11.53 2.3a.53.53 0 0 1 .94 0l2.31 4.68a2.12 2.12 0 0 0 1.6 1.16l5.16.75a.53.53 0 0 1 .3.91l-3.74 3.64a2.12 2.12 0 0 0-.61 1.87l.88 5.14a.53.53 0 0 1-.77.56l-4.62-2.43a2.12 2.12 0 0 0-1.97 0L6.4 21.01a.53.53 0 0 1-.77-.56l.88-5.14a2.12 2.12 0 0 0-.61-1.87L2.16 9.8a.53.53 0 0 1 .3-.91l5.16-.75a2.12 2.12 0 0 0 1.6-1.16z"/></symbol>
+      <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="i-dinheiro" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></symbol>
+      <symbol id="i-seta" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topo">
+    <div class="marca">
+      <img src="icon.svg" alt="" width="34" height="34">
+      <div>
+        <h1>Cânions do Xingó</h1>
+        <p class="sobre">Canindé de São Francisco · SE</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- AGORA -->
+    <section id="aba-agora" class="aba ativa" aria-label="O que está rolando">
+      <div class="barra-filtros">
+        <div class="chips" role="group" aria-label="Filtrar posts">
+          <button class="chip ativo" data-filtro="todos"><svg class="ic"><use href="#i-tudo"/></svg>Tudo</button>
+          <button class="chip" data-filtro="evento"><svg class="ic"><use href="#i-evento"/></svg>Eventos</button>
+          <button class="chip" data-filtro="passeios"><svg class="ic"><use href="#i-passeios"/></svg>Passeios</button>
+          <button class="chip" data-filtro="comer"><svg class="ic"><use href="#i-comer"/></svg>Comer</button>
+          <button class="chip" data-filtro="hospedagem"><svg class="ic"><use href="#i-hospedagem"/></svg>Dormir</button>
+          <button class="chip" data-filtro="cidade"><svg class="ic"><use href="#i-cidade"/></svg>Cidade</button>
+        </div>
+      </div>
+
+      <div id="destaques" class="destaques" hidden>
+        <h2 class="titulo-secao"><svg class="ic"><use href="#i-evento"/></svg><span id="titulo-destaques">Pode ter evento</span></h2>
+        <div class="carrossel" id="carrossel"></div>
+      </div>
+
+      <h2 class="titulo-secao" id="titulo-feed">Últimas novidades</h2>
+      <div id="feed" class="feed"></div>
+    </section>
+
+    <!-- MAPA -->
+    <section id="aba-mapa" class="aba aba-mapa" aria-label="Mapa">
+      <div id="mapa"></div>
+      <div class="legenda" id="legenda-mapa"></div>
+      <div class="painel" id="painel" hidden></div>
+    </section>
+
+    <!-- LUGARES -->
+    <section id="aba-lugares" class="aba" aria-label="Lugares">
+      <div class="barra-filtros">
+        <label class="busca">
+          <svg class="ic"><use href="#i-busca"/></svg>
+          <input id="busca" type="search" placeholder="Buscar lugar…" aria-label="Buscar lugar" enterkeyhint="search">
+        </label>
+        <div class="chips" role="group" aria-label="Filtrar lugares">
+          <button class="chip ativo" data-grupo="todos"><svg class="ic"><use href="#i-tudo"/></svg>Todos</button>
+          <button class="chip" data-grupo="passeios"><svg class="ic"><use href="#i-passeios"/></svg>Passeios</button>
+          <button class="chip" data-grupo="comer"><svg class="ic"><use href="#i-comer"/></svg>Comer</button>
+          <button class="chip" data-grupo="hospedagem"><svg class="ic"><use href="#i-hospedagem"/></svg>Dormir</button>
+          <button class="chip" data-grupo="cidade"><svg class="ic"><use href="#i-cidade"/></svg>Cidade</button>
+        </div>
+      </div>
+      <p class="contagem" id="contagem"></p>
+      <ul id="lista" class="lista"></ul>
+    </section>
+
+    <!-- PERGUNTE (chat com IA) -->
+    <section id="aba-ia" class="aba aba-ia" aria-label="Pergunte para a IA">
+      <div class="chat" id="chat" aria-live="polite">
+        <div class="chat-boas-vindas" id="chat-boas-vindas">
+          <div class="chat-selo"><svg class="ic"><use href="#i-agora"/></svg></div>
+          <h2>Pergunte sobre Canindé</h2>
+          <p>Respondo com base nos lugares, notas do Google e posts recentes do Instagram que este guia coletou.</p>
+          <div class="sugestoes" id="sugestoes">
+            <button class="sugestao">Qual o lugar com melhor custo-benefício para comer?</button>
+            <button class="sugestao">O que tem pra fazer nos próximos dias?</button>
+            <button class="sugestao">Qual passeio vale mais a pena pra quem tem 1 dia?</button>
+            <button class="sugestao">Pousada boa e barata perto do rio?</button>
+          </div>
+        </div>
+      </div>
+      <form class="chat-caixa" id="chat-form" autocomplete="off">
+        <textarea id="chat-texto" rows="1" placeholder="Pergunte algo…" aria-label="Sua pergunta" enterkeyhint="send"></textarea>
+        <button class="chat-enviar" type="submit" aria-label="Enviar"><svg class="ic"><use href="#i-enviar"/></svg></button>
+      </form>
+    </section>
+  </main>
+
+  <!-- TELA DE DETALHE (post ou lugar) -->
+  <div class="detalhe" id="detalhe" hidden role="dialog" aria-modal="true" aria-labelledby="detalhe-titulo">
+    <header class="detalhe-topo">
+      <button class="btn-icone" id="detalhe-voltar" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+      <span class="detalhe-titulo" id="detalhe-titulo"></span>
+    </header>
+    <div class="detalhe-corpo" id="detalhe-corpo"></div>
+  </div>
+
+  <nav class="abas" aria-label="Seções">
+    <button class="aba-btn ativo" data-aba="agora"><svg class="ic"><use href="#i-agora"/></svg>Agora</button>
+    <button class="aba-btn" data-aba="mapa"><svg class="ic"><use href="#i-mapa"/></svg>Mapa</button>
+    <button class="aba-btn" data-aba="lugares"><svg class="ic"><use href="#i-pin"/></svg>Lugares</button>
+    <button class="aba-btn" data-aba="ia"><svg class="ic"><use href="#i-chat"/></svg>Pergunte</button>
+  </nav>
+
+  <!-- TELA DE SENHA (só no site publicado, que vai criptografado) -->
+  <div class="cadeado" id="cadeado" hidden>
+    <form class="cadeado-caixa" id="cadeado-form" autocomplete="on">
+      <img src="icon.svg" alt="" width="64" height="64">
+      <h1>Cânions do Xingó</h1>
+      <p>Guia de Canindé de São Francisco. Digite a senha para entrar.</p>
+      <input type="text" name="username" value="guia-xingo" autocomplete="username" hidden>
+      <input class="cadeado-campo" id="cadeado-senha" type="password" autocomplete="current-password"
+             placeholder="Senha" aria-label="Senha" required>
+      <p class="cadeado-erro" id="cadeado-erro" role="alert"></p>
+      <button class="btn forte" type="submit"><span class="txt">Entrar</span><span class="girando" aria-hidden="true"></span></button>
+    </form>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
